@@ -108,13 +108,13 @@ For `CACHE_TAG_CHECK_TARGET=check` with the default diagnostic-surface build, ex
 
 With `CACHE_TAG_CONFIGURE_ARGS=""` (production surface: no demo diagnostics, no test hooks) only the production-surface VTCs run alongside the WAL test and counter-surface parity check.
 
-The Fellow matrix contains 49 Cachetag VTCs after adding the four second-call memo lifecycle and race cases, the mixed runtime-membership-mode smoke case, and the persistent opposite-mode reload case. The 2026-08-23 run stopped at the existing `cachetag_c00026.vtc`: its delivery-side release barrier refused the parked request in two attempts, without a Vinyl panic. The new mixed-mode case, persistent opposite-mode reload case, and persistent/SIGKILL tail pass when run separately. Fix the deterministic barrier failure and confirm all 49 before release acceptance.
+The Fellow matrix contains 53 Cachetag VTCs plus four focused Slash unit tests. All 53 VTCs and all four unit tests must pass before release acceptance. The common-test generator adds startup storage arguments once per VTest instance, so replacement VCLs keep using the running daemon.
 
 For the default `distcheck`, expect:
 
 ```text
-libvmod-cachetag-1.0.3 archives ready for distribution:
-libvmod-cachetag-1.0.3.tar.gz
+libvmod-cachetag-1.0.4 archives ready for distribution:
+libvmod-cachetag-1.0.4.tar.gz
 ```
 
 ## When Debugging Failures
