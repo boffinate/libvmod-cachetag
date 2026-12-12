@@ -251,6 +251,8 @@ def vinyl_arg(
         )
     elif storage_kind == "buddy":
         storage_arg = f"-sbuddy=buddy,{buddy_size}"
+    elif storage_kind == "disk":
+        storage_arg = f"-sdisk=disk,${{tmpdir}}/bench-disk.dat,{storage}"
     else:
         storage_arg = f"-sdefault,{storage}"
     parts = [
@@ -593,6 +595,8 @@ def write_stats_capture(
 
 
 def storage_stats_filter(base_filter: str, storage_kind: str) -> str:
+    if storage_kind == "disk":
+        return f"{base_filter} -f DISK.*"
     if storage_kind == "buddy":
         return f"{base_filter} -f BUDDY.*"
     if storage_kind == "fellow":
@@ -2003,10 +2007,10 @@ def main() -> None:
     parser.add_argument("--backend-body-bytes", type=int, default=2)
     parser.add_argument("--eviction-body-bytes", type=int, default=4096)
     parser.add_argument("--cold-residency-body-bytes", type=int, default=0)
-    parser.add_argument("--storage-kind", choices=("default", "fellow", "buddy"), default="default")
+    parser.add_argument("--storage-kind", choices=("default", "fellow", "buddy", "disk"), default="default")
     parser.add_argument("--fellow-size", default="1GB")
-    parser.add_argument("--fellow-segment-size", default="1MB")
-    parser.add_argument("--fellow-block-size", default="64KB")
+    parser.add_argument("--fellow-segment-size", default="1MB", help="Fellow RAM-cache capacity (memsize)")
+    parser.add_argument("--fellow-block-size", default="64KB", help="Fellow expected on-disk object-size hint (objsize_hint)")
     parser.add_argument("--buddy-size", default="1GB")
     parser.add_argument("--buddy-reserve-chunks", type=int, default=0)
     parser.add_argument("--slash-vmod-path", default="")
@@ -2390,6 +2394,19 @@ def main() -> None:
                 skip_purge,
                 ttl_override,
             )
+    if os.getenv("BENCH_ENGINE_FAMILY", "vinyl") == "varnish":
+        # Both engines share the workload, but VTest registers their own DSL
+        # commands and installed tool names. Render before hashing provenance.
+        for path in args.out_dir.glob("*.vtc"):
+            body = path.read_text(encoding="ascii")
+            for old, new in (
+                ("vinyltest", "varnishtest"), ("vinyld", "varnishd"),
+                ("vinylstat", "varnishstat"), ("vinyladm", "varnishadm"),
+                ("lib/vinyl-cache/vmods", "lib/varnish/vmods"),
+                ("vinyl ", "varnish "),
+            ):
+                body = body.replace(old, new)
+            path.write_text(body, encoding="ascii")
     write_runtime_mode_manifest(args.out_dir, generation, runtime_mode, effective_mode)
 
 

@@ -92,7 +92,7 @@ def target_pids(root_pid: int, target: str) -> list[int]:
         for pid in descendants:
             comm = comms.get(pid, "")
             cmd = cmds.get(pid, "")
-            if comm == "vinyld" or "vinyld" in cmd:
+            if comm in {"vinyld", "varnishd"} or "vinyld" in cmd or "varnishd" in cmd:
                 result.append(pid)
         return sorted(result)
     raise ValueError(f"unknown target: {target}")

@@ -23,17 +23,23 @@ smaps=${result}.smaps
 vinyltest_pid=
 for proc in /proc/[0-9]*; do
 	test -r "$proc/comm" || continue
-	test "$(cat "$proc/comm")" = vinyltest || continue
+	case "$(cat "$proc/comm")" in
+		vinyltest|varnishtest) ;;
+		*) continue ;;
+	esac
 	vinyltest_pid=${proc##*/}
 	break
 done
-test -n "$vinyltest_pid" || { echo "missing vinyltest process" >&2; exit 1; }
+test -n "$vinyltest_pid" || { echo "missing VTest process" >&2; exit 1; }
 
 selected_pid=
 for proc in /proc/[0-9]*; do
 	test -r "$proc/comm" && test -r "$proc/exe" || continue
 	test "$(cat "$proc/comm")" = cache-main || continue
-	test "$(basename "$(readlink "$proc/exe")")" = vinyld || continue
+	case "$(basename "$(readlink "$proc/exe")")" in
+		vinyld|varnishd) ;;
+		*) continue ;;
+	esac
 	pid=${proc##*/}
 	ancestor=$(awk '/^PPid:/ {print $2; exit}' "$proc/status")
 	for hops in $(seq 1 64); do
@@ -60,7 +66,11 @@ cat "/proc/$selected_pid/smaps" > "$smaps"
 end_starttime=$(awk '{print $22; exit}' "/proc/$selected_pid/stat" 2>/dev/null || true)
 end_comm=$(cat "/proc/$selected_pid/comm" 2>/dev/null || true)
 end_exe=$(basename "$(readlink "/proc/$selected_pid/exe" 2>/dev/null || true)")
-if test "$end_starttime" != "$starttime" || test "$end_comm" != cache-main || test "$end_exe" != vinyld; then
+case "$end_exe" in
+	vinyld|varnishd) end_exe_valid=1 ;;
+	*) end_exe_valid=0 ;;
+esac
+if test "$end_starttime" != "$starttime" || test "$end_comm" != cache-main || test "$end_exe_valid" != 1; then
 	printf 'identity_valid=0\nidentity_post_capture_reason=pid_identity_changed\n' >> "$stats"
 	echo "cache-main identity changed during endpoint capture" >&2
 	exit 1

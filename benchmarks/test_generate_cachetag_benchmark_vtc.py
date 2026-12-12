@@ -87,6 +87,33 @@ def generate_sparse_restart(directory: Path, runtime_interning: str = "1") -> su
 
 
 class MatchedArmVclTest(unittest.TestCase):
+    def test_disk_storage_selects_disk_and_captures_its_counters(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(
+                [
+                    sys.executable, str(GENERATOR), "--out-dir", directory,
+                    "--objects", "16", "--profile", "low-fanout-unique",
+                    "--storage-kind", "disk", "--storage", "32m", "--skip-noindex",
+                ],
+                check=True,
+                env={**os.environ, "BENCH_ENGINE_FAMILY": "varnish"},
+            )
+            workloads = list(Path(directory).glob("*.vtc"))
+            self.assertTrue(workloads)
+            for workload in workloads:
+                text = workload.read_text()
+                self.assertIn("-sdisk=disk,${tmpdir}/bench-disk.dat,32m", text)
+                self.assertIn("-f DISK.*", text)
+                self.assertIn("varnish v1", text)
+                self.assertIn("varnishstat -1", text)
+                self.assertNotIn("vinyl", text)
+                for vinyl_token in (
+                    "vinyltest", "vinyld", "vinylstat", "vinyladm",
+                    "lib/vinyl-cache/vmods",
+                ):
+                    self.assertNotIn(vinyl_token, text)
+                self.assertNotIn("import slash", text)
+
     def test_xkey_stores_but_never_delivers_the_canonical_header(self) -> None:
         out = StringIO()
         write_xkey_vcl(out, "256m", "24h", 4, "127.0.0.1", 18080, "default", "1G", "1M", "64K", "1G", 0, "", "", "")

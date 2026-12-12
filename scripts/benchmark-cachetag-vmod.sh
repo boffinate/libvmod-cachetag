@@ -263,7 +263,8 @@ Environment:
                         1 to compact after each rotating churn cycle
                         (default: enabled by deterministic incremental lane)
   BENCH_STORAGE_KIND    default for the normal benchmark storage path, fellow
-                        for patched Slash/Fellow, or buddy for Slash/Buddy
+                        for patched Slash/Fellow, buddy for Slash/Buddy, or
+                        disk for Varnish's built-in disk stevedore
                         (default: default)
   BENCH_BUDDY_SIZE      Buddy storage size for BENCH_STORAGE_KIND=buddy
                         (default: BENCH_STORAGE)
@@ -273,9 +274,9 @@ Environment:
                         (default: ../slash)
   BENCH_FELLOW_SIZE     Fellow storage file size (default: BENCH_STORAGE)
   BENCH_FELLOW_SEGMENT_SIZE
-                        Fellow segment size (default: 1MB)
+                        Fellow RAM-cache capacity, memsize (default: 1MB)
   BENCH_FELLOW_BLOCK_SIZE
-                        Fellow block size (default: 64KB)
+                        Fellow expected object-size hint (default: 64KB)
   BENCH_CACHE_TAG_PERSIST
                         1 to persist cachetag metadata in generated cachetag
                         workloads, auto enables it for Fellow (default: auto)
@@ -762,9 +763,9 @@ if [ -z "$bench_http_disable_keepalives" ]; then
 fi
 
 case "$bench_storage_kind" in
-	default|fellow|buddy) ;;
+	default|fellow|buddy|disk) ;;
 	*)
-		echo "BENCH_STORAGE_KIND must be default, fellow, or buddy" >&2
+		echo "BENCH_STORAGE_KIND must be default, fellow, buddy, or disk" >&2
 		exit 2
 		;;
 esac
@@ -1205,6 +1206,15 @@ set -euo pipefail
 trap "chmod -R a+rX /results 2>/dev/null || true" EXIT
 
 prefix=/work/prefix
+if grep -Eq "^sbin_PROGRAMS[[:space:]]*=[[:space:]]*varnishd" /vinyl-src/bin/vinyld/Makefile.am; then
+	export BENCH_ENGINE_FAMILY=varnish
+	engine_daemon=varnishd
+	engine_test=varnishtest
+else
+	export BENCH_ENGINE_FAMILY=vinyl
+	engine_daemon=vinyld
+	engine_test=vinyltest
+fi
 vinyl_build=/work/vinyl-build
 vinyl_src_copy=/work/vinyl-src-copy
 slash_src=/work/slash-src
@@ -1480,8 +1490,8 @@ M4EOF
 	fi
 	run_logged make -j"$(nproc)" V=1
 else
-	test -x "$prefix/bin/vinyltest"
-	test -x "$prefix/sbin/vinyld"
+	test -x "$prefix/bin/$engine_test"
+	test -x "$prefix/sbin/$engine_daemon"
 	test -f "$cachetag_src/src/.libs/libvmod_cachetag.so"
 	if [ "${BENCH_STORAGE_KIND}" = fellow ] || [ "${BENCH_STORAGE_KIND}" = buddy ]; then
 		test -f "$slash_src/src/.libs/libvmod_slash.so"
@@ -1517,6 +1527,18 @@ fi
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/lib/aarch64-linux-gnu/pkgconfig:$prefix/lib/x86_64-linux-gnu/pkgconfig"
 export PATH="$prefix/sbin:$prefix/bin:$PATH"
 export LD_LIBRARY_PATH="$prefix/lib:$prefix/lib/vinyl-cache:${LD_LIBRARY_PATH:-}"
+
+engine_api="${BENCH_ENGINE_FAMILY}api"
+engine_include_dir=$(pkg-config --variable=pkgincludedir "$engine_api")
+engine_vmod_dir=$(pkg-config --variable=vmoddir "$engine_api")
+case "$engine_include_dir" in
+	"$prefix"/*) ;;
+	*) echo "unexpected $engine_api include directory: $engine_include_dir" >&2; exit 1 ;;
+esac
+case "$engine_vmod_dir" in
+	"$prefix"/*) ;;
+	*) echo "unexpected $engine_api VMOD directory: $engine_vmod_dir" >&2; exit 1 ;;
+esac
 
 mkdir -p /results/workloads
 mkdir -p /results/fixtures
@@ -1667,7 +1689,7 @@ if [ "${RUN_XKEY}" = 1 ]; then
 	run_logged python3 /vinyl-src/lib/libvsc/vsctool.py -h /xkey-src/src/xkey.vsc
 	xkey_cflags="$build_cflags -fPIC -DPIC"
 	xkey_cflags="$xkey_cflags -Iconfig -Icompat -I. -I/xkey-src/src -I$vinyl_build"
-	xkey_cflags="$xkey_cflags -I$vinyl_build/include -I$prefix/include/vinyl-cache"
+	xkey_cflags="$xkey_cflags -I$vinyl_build/include -I$engine_include_dir"
 	xkey_cflags="$xkey_cflags -I/vinyl-src/include"
 	xkey_cflags="$xkey_cflags -I/vinyl-src/bin/vinyld -I/vinyl-src/lib/libvgz"
 	xkey_cflags="$xkey_cflags -I/vinyl-src/lib/libvsc -I/vinyl-src/lib/libvinyl"
@@ -1717,7 +1739,7 @@ provenance_env=(
 	BUILD_PROVENANCE_XKEY_COMPAT_ARTIFACT=/cachetag-host/benchmarks/xkey/compat/cache/cache_varnishd.h
 	BUILD_PROVENANCE_XKEY_CONFIG_ARTIFACT=/cachetag-host/benchmarks/xkey/config/xkey-benchmark-config-v1.h
 	BUILD_PROVENANCE_CACHETAG_BINARY="$cachetag_src/src/.libs/libvmod_cachetag.so"
-	BUILD_PROVENANCE_VINYL_BINARY="$prefix/sbin/vinyld"
+	BUILD_PROVENANCE_VINYL_BINARY="$prefix/sbin/$engine_daemon"
 	BUILD_PROVENANCE_XKEY_BINARY="$provenance_xkey_binary"
 	BUILD_PROVENANCE_BUILD_COMMANDS_FILE="$build_commands"
 	BUILD_PROVENANCE_DOCKERFILE=/cachetag-host/docker/vinyl-cache-ubuntu-build.Dockerfile
@@ -1931,12 +1953,13 @@ if [ "$metadata_fixture_manifest" != none ]; then
 	metadata_fixture_fingerprint=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1], encoding=\"utf-8\"))[\"expected\"][\"fixture_fingerprint\"])" "$metadata_fixture_manifest")
 fi
 {
-	printf "vinyld=%s\n" "$prefix/sbin/vinyld"
-	ldd "$prefix/sbin/vinyld" 2>&1 || true
+	printf "vinyld=%s\n" "$prefix/sbin/$engine_daemon"
+	ldd "$prefix/sbin/$engine_daemon" 2>&1 || true
 } > /results/vinyld-allocator-linkage.txt
 
 {
 	printf "date_utc=%s\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	printf "engine_family=%s\n" "$BENCH_ENGINE_FAMILY"
 	printf "vinyl_revision=%s\n" "$(git -C /vinyl-src rev-parse --short HEAD 2>/dev/null || true)"
 		printf "harness_revision=%s\n" "$(git -C /cachetag-host rev-parse --short HEAD 2>/dev/null || true)"
 		printf "cachetag_revision=%s\n" "$(git -C /cachetag-build-host rev-parse --short HEAD 2>/dev/null || true)"
@@ -2131,12 +2154,17 @@ fi
 cd "$cachetag_src/src"
 
 save_symbol_artifacts() {
+	engine_vmod_relative=${engine_vmod_dir#"$prefix"/}
+	test "$engine_vmod_relative" != "$engine_vmod_dir" || {
+		echo "VMOD directory is not below benchmark prefix: $engine_vmod_dir" >&2
+		exit 1
+	}
 	mkdir -p /results/symbols/cachetag-src/src/.libs \
 		/results/symbols/work \
 		/results/symbols/tmp \
 		/results/symbols/prefix/bin \
 		/results/symbols/prefix/sbin \
-		/results/symbols/prefix/lib/vinyl-cache/vmods
+		"/results/symbols/prefix/$engine_vmod_relative"
 	cp -a "$cachetag_src/src/.libs"/libvmod_cachetag.so* \
 		/results/symbols/cachetag-src/src/.libs/ 2>/dev/null || true
 	cp -a /work/cachetag-http-workload-driver /work/cachetag-benchmark-backend \
@@ -2146,10 +2174,10 @@ save_symbol_artifacts() {
 		2>/dev/null || true
 	find /tmp -path "*/vmod_cache/_vmod_cachetag*" -type f \
 		-exec cp -a {} /results/symbols/tmp/ \; 2>/dev/null || true
-	cp -a "$prefix/bin/vinyltest" /results/symbols/prefix/bin/ 2>/dev/null || true
-	cp -a "$prefix/sbin/vinyld" /results/symbols/prefix/sbin/ 2>/dev/null || true
-	cp -a "$prefix/lib/vinyl-cache/vmods"/libvmod_*.so* \
-		/results/symbols/prefix/lib/vinyl-cache/vmods/ 2>/dev/null || true
+	cp -a "$prefix/bin/$engine_test" /results/symbols/prefix/bin/ 2>/dev/null || true
+	cp -a "$prefix/sbin/$engine_daemon" /results/symbols/prefix/sbin/ 2>/dev/null || true
+	cp -a "$engine_vmod_dir"/libvmod_*.so* \
+		"/results/symbols/prefix/$engine_vmod_relative/" 2>/dev/null || true
 	if [ -d /results/xkey-build ]; then
 		mkdir -p /results/symbols/xkey-build
 		cp -a /results/xkey-build/libvmod_xkey.so \
@@ -2295,7 +2323,7 @@ if [ "$VTC_QUIET" = 1 ]; then
 else
 	vtc_quiet_flag=-v
 fi
-vinyltest_command="$prefix/bin/vinyltest"
+vinyltest_command="$prefix/bin/$engine_test"
 if [ -n "$BENCH_VINYL_CPUSET_CPUS" ]; then
 	vinyltest_command="taskset -c $BENCH_VINYL_CPUSET_CPUS $vinyltest_command"
 fi

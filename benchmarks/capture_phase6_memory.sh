@@ -22,13 +22,15 @@ vinyltest_pid=
 for proc in /proc/[0-9]*; do
 	test -r "$proc/comm" || continue
 	comm=$(cat "$proc/comm")
-	if test "$comm" = vinyltest; then
-		vinyltest_pid=$(basename "$proc")
-		break
-	fi
+	case "$comm" in
+		vinyltest|varnishtest)
+			vinyltest_pid=$(basename "$proc")
+			break
+			;;
+	esac
 done
 if test -z "$vinyltest_pid"; then
-	echo "missing vinyltest process" >&2
+	echo "missing VTest process" >&2
 	exit 1
 fi
 
@@ -49,10 +51,14 @@ fault_state_path=$(dirname "$snapshot_path")/phase6_faults.previous
 		comm=$(cat "$proc/comm")
 		exe=$(readlink "$proc/exe" 2>/dev/null || true)
 		exe_base=$(basename "$exe")
-		# The manager also has a vinyld executable.  Phase 6 is about the
-		# cache-main child, so a generic "largest vinyld" selection is not
+		# The manager has the same executable as cache-main. Phase 6 is about the
+		# cache-main child, so a generic largest cache-process selection is not
 		# provenance.  Do not silently fall back to the manager.
-		if test "$comm" != cache-main || test "$exe_base" != vinyld; then
+		case "$exe_base" in
+			vinyld|varnishd) ;;
+			*) continue ;;
+		esac
+		if test "$comm" != cache-main; then
 			continue
 		fi
 		test -r "$proc/status" || continue
@@ -95,7 +101,7 @@ fault_state_path=$(dirname "$snapshot_path")/phase6_faults.previous
 	done
 
 	if test -z "$selected_pid"; then
-		echo "missing vinyld descendant" >&2
+		echo "missing cache-main cache-process descendant" >&2
 		exit 1
 	fi
 	case "$selected_starttime" in

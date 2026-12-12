@@ -178,7 +178,7 @@ def classify_mapping(pathname: str, permissions: str, storage_patterns: Sequence
 
     basename = lower.rsplit("/", 1)[-1]
     if (
-        basename.startswith(("vinyld", "cache-main", "vinyltest"))
+        basename.startswith(("vinyld", "varnishd", "cache-main", "vinyltest", "varnishtest"))
         or "libvmod_cachetag" in basename
         or "libvmod-cachetag" in basename
         or "/libvmod/" in lower

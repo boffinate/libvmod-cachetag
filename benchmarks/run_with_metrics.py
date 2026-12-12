@@ -509,10 +509,10 @@ def tracked_process_matches(
             if sample.pid == root_pid:
                 matches.append(sample)
         elif label == "vinyld":
-            if sample.comm == "vinyld" or base == "vinyld":
+            if sample.comm in {"vinyld", "varnishd"} or base in {"vinyld", "varnishd"}:
                 matches.append(sample)
         elif label == "cache_process":
-            if sample.comm == "cache-main" and base == "vinyld":
+            if sample.comm == "cache-main" and base in {"vinyld", "varnishd"}:
                 matches.append(sample)
         elif label == "driver":
             if base in {"cachetag-http-workload-driver", "oha"}:

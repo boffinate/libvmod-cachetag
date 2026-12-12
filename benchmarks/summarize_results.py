@@ -416,7 +416,7 @@ def system_memory_artifact_validity(
         return 0, "cache_process_provenance_missing"
     if values.get("system_tracked_cache_process_comm") != "cache-main":
         return 0, "cache_process_comm_invalid"
-    if Path(values.get("system_tracked_cache_process_exe", "")).name != "vinyld":
+    if Path(values.get("system_tracked_cache_process_exe", "")).name not in {"vinyld", "varnishd"}:
         return 0, "cache_process_exe_invalid"
     if as_int(values, "system_tracked_cache_process_pid") is None:
         return 0, "cache_process_pid_missing"
@@ -1427,7 +1427,7 @@ def controlled_perf_validity(result_dir: Path, workload: str, run: int) -> tuple
         tasks_valid = bool(start_tasks) and start_tasks == end_tasks == attached_tasks and len(start_tasks) == as_int(target, "start_task_count") == as_int(target, "end_task_count") and len(set(start_tasks)) == len(start_tasks) and all(item.isdigit() and int(item) > 0 for item in start_tasks)
         if target.get("identity_schema") != "cache-main-controlled-perf-v1":
             reasons.append(f"controlled_perf_target_missing:{phase}")
-        elif target.get("phase") != phase or target.get("selected_comm") != "cache-main" or Path(target.get("selected_exe", "")).name != "vinyld" or target.get("identity_stable") != "1" or target.get("task_coverage_complete") != "1" or target.get("task_set_changed") != "0" or not tasks_valid:
+        elif target.get("phase") != phase or target.get("selected_comm") != "cache-main" or Path(target.get("selected_exe", "")).name not in {"vinyld", "varnishd"} or target.get("identity_stable") != "1" or target.get("task_coverage_complete") != "1" or target.get("task_set_changed") != "0" or not tasks_valid:
             reasons.append(f"controlled_perf_target_invalid:{phase}")
         else:
             identities.append((target.get("boot_id", ""), target.get("selected_pid", ""), target.get("selected_start_time_ticks", "")))
@@ -1468,7 +1468,7 @@ def cache_main_capture_valid(result_dir: Path, workload: str, run: int, endpoint
         or int(identity["selected_starttime_ticks"]) <= 0
     ):
         return 0, f"capture_{endpoint}_pid_identity_missing:run-{run}"
-    if Path(identity.get("selected_exe", "")).name != "vinyld" or not identity.get("boot_id"):
+    if Path(identity.get("selected_exe", "")).name not in {"vinyld", "varnishd"} or not identity.get("boot_id"):
         return 0, f"capture_{endpoint}_process_identity_missing:run-{run}"
     if not rollup.is_file() or not rollup.read_text(encoding="utf-8", errors="replace").strip():
         return 0, f"capture_{endpoint}_smaps_rollup_missing:run-{run}"

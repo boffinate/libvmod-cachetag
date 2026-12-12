@@ -1,15 +1,12 @@
 # `cachetag` VMOD Benchmarks
 
-The benchmark harness builds Vinyl Cache and this repository as a standalone
-VMOD in the configured Docker image, generates VTC workloads, and records
-process metrics plus VMOD/xkey VSC counters. It does not copy files into the
-Vinyl source tree.
+The benchmark harness builds the selected Vinyl Cache or Varnish source tree and this repository as a standalone VMOD in the configured Docker image, generates VTC workloads, and records process metrics plus VMOD/xkey VSC counters. It does not copy files into the engine source tree. It reads the engine's build definition to select its installed executable names and uses its API package metadata for its include and VMOD directories.
 
 Set up a local or remote benchmark host with [INSTALL.md](INSTALL.md) before
 running the harness.
 
-Generated benchmark VTCs explicitly start Vinyl with `-p debug=none` because
-`vinyltest` otherwise enables `debug=+vtc_mode`. That mode is useful for
+Generated benchmark VTCs explicitly start the selected engine with `-p debug=none` because
+its VTest runner otherwise enables `debug=+vtc_mode`. That mode is useful for
 regression tests but throttles backend fetch throughput enough to dominate
 benchmark results ([BR-009](rules/BR-009-debug-none-vtc-mode-throttle.md)).
 
@@ -77,7 +74,7 @@ catalogue profile plus one no-index baseline.
 - `populated-map-warm`: pre-seed unknown-tag purge state before the timed warm-hit phase, exercising warm reads with a populated purge-history map once the purgemap backend exists.
 - `phase4-sweep-latency`: load and warm a long-TTL inventory, run a pre-sweep hit window, trigger one accepted hard purge followed by an explicit certified compaction with `sweep_interval=0s` while read traffic continues, run a post-sweep hit window, validate freshness, and emit pre/sweep/post latency samples plus sweep VSC counters.
 - `phase5-held-*`: cachetag-only held-publication lanes for short, multi-wakeup, cap, and cold/discard shutdown coverage; the shutdown shape discards the old VCL while its publication token is still held.
-- `phase6-fill-drain`: cachetag-only repeated fill/drain stability lane with full and partial hard drains, threshold churn, soft purge/expiry, TTL expiry, and deliberate storage-pressure/LRU cycles. It requires at least ten cycles and emits per-cycle VSC and vinyld memory snapshots.
+- `phase6-fill-drain`: cachetag-only repeated fill/drain stability lane with full and partial hard drains, threshold churn, soft purge/expiry, TTL expiry, and deliberate storage-pressure/LRU cycles. It requires at least ten cycles and emits per-cycle VSC and cache-process memory snapshots.
 - `eviction`: indexed load intended for deliberately undersized storage.
 
 ```sh
@@ -131,10 +128,10 @@ BENCH_PROFILE=all BENCH_BUCKETS=64 CHURN_CYCLES=3 OBJECTS=10000 RUNS=3 \
 - `BENCH_DETAILED_MEMORY_INTERVAL`: seconds between timeout-isolated cache-process `smaps_rollup`, `maps`, and `cmdline` reads, default `1.0`. Freeze this interval for a campaign because a slower interval can reduce observed PSS maxima.
 - `BENCH_DETAILED_MEMORY_TIMEOUT`: seconds before a blocked detail helper is killed and reaped, default `0.5`.
 - `BENCH_STORAGE`: generated Vinyl storage size, default `256m`.
-- `BENCH_STORAGE_KIND`: `default` for the normal benchmark storage path, `fellow` for a patched Slash/Fellow storage lane, or `buddy` for an unpatched Slash/Buddy storage lane.
+- `BENCH_STORAGE_KIND`: `default` for the normal benchmark storage path, `fellow` for a patched Slash/Fellow storage lane, `buddy` for an unpatched Slash/Buddy storage lane, or `disk` for Varnish's built-in disk stevedore. Disk lanes use `BENCH_STORAGE` for file size and capture `DISK.*` counters; select a Varnish source revision that includes this stevedore.
 - `BENCH_FELLOW_SIZE`: Fellow storage file size for `BENCH_STORAGE_KIND=fellow`, defaulting to `BENCH_STORAGE`.
-- `BENCH_FELLOW_SEGMENT_SIZE`: Fellow segment size for `BENCH_STORAGE_KIND=fellow`, default `1MB`.
-- `BENCH_FELLOW_BLOCK_SIZE`: Fellow block size for `BENCH_STORAGE_KIND=fellow`, default `64KB`.
+- `BENCH_FELLOW_SEGMENT_SIZE`: Fellow RAM-cache capacity for `BENCH_STORAGE_KIND=fellow`, default `1MB`. Despite the variable name, this is the fourth stevedore argument, `memsize`. Size it for the inventory when measuring resident warm hits; the small default can cause frequent disk-object reloads at larger inventories.
+- `BENCH_FELLOW_BLOCK_SIZE`: Fellow expected on-disk object-size hint for `BENCH_STORAGE_KIND=fellow`, default `64KB`. This is the fifth stevedore argument, `objsize_hint`, rather than a physical block size.
 - `BENCH_BUDDY_SIZE`: Buddy storage size for `BENCH_STORAGE_KIND=buddy`, defaulting to `BENCH_STORAGE`.
 - `BENCH_BUDDY_RESERVE_CHUNKS`: Buddy `reserve_chunks` tune value, default `0`, so the configured Buddy size is the usable benchmark allowance unless a run deliberately reserves memory for LRU latency behavior.
 - `BENCH_CACHE_TAG_PERSIST`: `auto`, `0`, or `1`; `auto` enables persistent cachetag metadata for Fellow lanes and disables it for default lanes.

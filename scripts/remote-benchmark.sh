@@ -144,7 +144,7 @@ Environment:
                            deterministic churn runs (default: matrix/profile
                            default)
   CACHE_TAG_BENCH_STORAGE_KIND
-                           Override BENCH_STORAGE_KIND: default, fellow, or buddy
+                           Override BENCH_STORAGE_KIND: default, fellow, buddy, or disk
                            (default: matrix default)
   CACHE_TAG_BUDDY_SIZE     Override BENCH_BUDDY_SIZE (default: matrix default)
   CACHE_TAG_BUDDY_RESERVE_CHUNKS
@@ -152,10 +152,10 @@ Environment:
                            matrix default)
   CACHE_TAG_FELLOW_SIZE    Override BENCH_FELLOW_SIZE (default: matrix default)
   CACHE_TAG_FELLOW_SEGMENT_SIZE
-                           Override BENCH_FELLOW_SEGMENT_SIZE
+                           Override Fellow RAM-cache capacity (memsize)
                            (default: benchmark default)
   CACHE_TAG_FELLOW_BLOCK_SIZE
-                           Override BENCH_FELLOW_BLOCK_SIZE
+                           Override Fellow expected object-size hint
                            (default: benchmark default)
   CACHE_TAG_CACHE_TAG_PERSIST
                            Override BENCH_CACHE_TAG_PERSIST (default: matrix

@@ -82,13 +82,13 @@ def select_cache_main(root_pid: int, timeout: float) -> tuple[ProcessIdentity, l
             for pid, identity in identities.items()
             if pid in tree
             and identity.comm == "cache-main"
-            and Path(identity.exe).name == "vinyld"
+            and Path(identity.exe).name in {"vinyld", "varnishd"}
         ]
         if len(last) == 1:
             return last[0], lineage(last[0].pid, identities)
         time.sleep(0.01)
     rendered = ", ".join(f"{item.pid}:{item.comm}:{item.exe}" for item in last) or "none"
-    raise RuntimeError(f"expected exactly one descendant cache-main/vinyld target; found {rendered}")
+    raise RuntimeError(f"expected exactly one descendant cache-main cache-process target; found {rendered}")
 
 
 def lineage(pid: int, identities: dict[int, ProcessIdentity]) -> list[int]:
