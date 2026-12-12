@@ -263,8 +263,10 @@ cachetag_fellow_common_test() {
 	base=$(basename "$src")
 	dst="$fellow_common_dir/$base"
 	mkdir -p "$fellow_common_dir"
+	# Startup arguments cannot be repeated when a test loads a replacement VCL.
 	awk -v stv="\${tmpdir}/fellow-common-$base.stv" '"'"'
-		/^vcache[[:space:]]+[[:alnum:]_]+[[:space:]]+-vcl/ {
+		/^vcache[[:space:]]+[[:alnum:]_]+[[:space:]]+-vcl/ && !storage_configured[$2] {
+			storage_configured[$2] = 1
 			sub(/ -vcl/, " -arg \"-E${libvmod_slash}\" -arg \"-sfellow=fellow," stv ",100MB,1MB,64KB\" -vcl")
 		}
 		/^[[:space:]]*import cachetag;/ {
@@ -361,6 +363,9 @@ if [ -z "$tests" ]; then
 fi
 
 cd "$vinyl_build"
+# The common vcache VTC command is provided by the selected engine extension.
+vtest_ext=$(pkg-config --variable=vtestext vinylapi)
+test -f "$vtest_ext"
 vtc_verbosity=-v
 vtc_status=0
 if [ "$CACHE_TAG_FELLOW_VTC_QUIET" = 1 ]; then
@@ -372,7 +377,7 @@ for t in $tests; do
 		*) t="$cachetag_src/$t" ;;
 	esac
 	printf "cachetag fellow harness: %s\n" "$t"
-	if ! "$vinyl_build/bin/vinyltest/vinyltest" "$vtc_verbosity" \
+	if ! "$prefix/bin/vtest" "-E$vtest_ext" "$vtc_verbosity" \
 		-b "$CACHE_TAG_FELLOW_VTC_LOG_BYTES" \
 		-t "$CACHE_TAG_FELLOW_VTC_TIMEOUT" \
 		-D "topbuild=$vinyl_build" \
